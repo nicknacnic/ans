@@ -13,9 +13,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -37,6 +39,8 @@ import (
 	"github.com/agentnameservice/ans/internal/adapter/store/sqlite"
 	"github.com/agentnameservice/ans/internal/adapter/tlclient"
 	"github.com/agentnameservice/ans/internal/config"
+	anscrypto "github.com/agentnameservice/ans/internal/crypto"
+	"github.com/agentnameservice/ans/internal/crypto/cose"
 	"github.com/agentnameservice/ans/internal/domain"
 	"github.com/agentnameservice/ans/internal/port"
 	"github.com/agentnameservice/ans/internal/ra/handler"
@@ -339,10 +343,6 @@ func run(cfgPath string) error {
 	r.With(writeOwnership).Post("/v2/ans/agents/{agentId}/certificates/server/renewal/verify-acme", lifeH.VerifyRenewalACME)
 
 	// Verified-identity routes (V2 only — the V1 lane is frozen).
-	// Ownership is enforced inside the IdentityService (reads hide
-	// existence with 404, writes split 404/403) because the owner
-	// gate is the link mechanism's security boundary and the service
-	// loads the aggregate anyway.
 	idH := handler.NewIdentityHandler(identitySvc)
 	r.Post("/v2/ans/identities", idH.Register)
 	r.Get("/v2/ans/identities", idH.List)
@@ -352,6 +352,37 @@ func run(cfgPath string) error {
 	r.Post("/v2/ans/identities/{identityId}/revoke", idH.Revoke)
 	r.Post("/v2/ans/identities/{identityId}/links", idH.Link)
 	r.Delete("/v2/ans/identities/{identityId}/links/{agentId}", idH.Unlink)
+
+	// GET /v2/ans/agents/{agentId}/attestation — bundled signed
+	// attestation, anonymous read (no readOwnership middleware).
+	attClient := tlclient.New(cfg.TLClient.BaseURL, cfg.TLClient.APIKey, cfg.TLClient.Timeout)
+	attIssuer := cfg.Attestation.IssuerURL
+	if attIssuer == "" {
+		attIssuer = "http://" + net.JoinHostPort(cfg.Server.Host, strconv.Itoa(cfg.Server.Port))
+	}
+	attKeyHash, err := anscrypto.SPKIKeyHash4(signerPub)
+	if err != nil {
+		return fmt.Errorf("compute signer keyhash: %w", err)
+	}
+	attSigner, err := cose.NewKeyManagerSigner(km, signerKeyID)
+	if err != nil {
+		return fmt.Errorf("build attestation signer: %w", err)
+	}
+	attSvc, err := service.NewAttestationService(agents, certsStore, byoc, attClient,
+		service.AttestationServiceConfig{
+			Issuer:      attIssuer,
+			TLLogURL:    cfg.TLClient.PublicBaseURL,
+			KeyHash:     attKeyHash,
+			Signer:      attSigner,
+			TTL:         cfg.Attestation.TTL,
+			TrustScheme: cfg.Attestation.TrustScheme,
+		})
+	if err != nil {
+		return fmt.Errorf("build attestation service: %w", err)
+	}
+	attH := handler.NewAttestationHandler(attSvc)
+	r.Get("/v2/ans/agents/{agentId}/attestation", attH.Get)
+	logger.Info().Str("issuer", attIssuer).Msg("attestation endpoint enabled")
 
 	// V1 RA surface — byte-for-byte parity with the reference V1 API
 	// spec. Shares the same RegistrationService as the V2 routes;

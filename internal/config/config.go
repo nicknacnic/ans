@@ -308,18 +308,27 @@ type EventsFeed struct {
 
 // RAConfig is the full configuration for ans-ra.
 type RAConfig struct {
-	Server     Server     `koanf:"server"`
-	Auth       Auth       `koanf:"auth"`
-	CA         CA         `koanf:"ca"`
-	DNS        DNS        `koanf:"dns"`
-	Identity   Identity   `koanf:"identity"`
-	VLEI       VLEI       `koanf:"vlei"`
-	Keys       Keys       `koanf:"keys"`
-	Store      Store      `koanf:"store"`
-	TLClient   TLClient   `koanf:"tl-client"`
-	Signer     SignerCfg  `koanf:"signer"`
-	EventsFeed EventsFeed `koanf:"events-feed"`
-	Log        Log        `koanf:"log"`
+	Server      Server         `koanf:"server"`
+	Auth        Auth           `koanf:"auth"`
+	CA          CA             `koanf:"ca"`
+	DNS         DNS            `koanf:"dns"`
+	Identity    Identity       `koanf:"identity"`
+	VLEI        VLEI           `koanf:"vlei"`
+	Keys        Keys           `koanf:"keys"`
+	Store       Store          `koanf:"store"`
+	TLClient    TLClient       `koanf:"tl-client"`
+	Signer      SignerCfg      `koanf:"signer"`
+	Attestation AttestationCfg `koanf:"attestation"`
+	EventsFeed  EventsFeed     `koanf:"events-feed"`
+	Log         Log            `koanf:"log"`
+}
+
+// AttestationCfg holds settings for the
+// GET /v2/ans/agents/{agentId}/attestation endpoint.
+type AttestationCfg struct {
+	IssuerURL   string        `koanf:"issuer-url"`
+	TTL         time.Duration `koanf:"ttl"`
+	TrustScheme string        `koanf:"trust-scheme"`
 }
 
 // SignerCfg names the KeyManager-managed key the RA uses to sign
