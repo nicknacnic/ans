@@ -48,20 +48,12 @@ func WithIdentity(ctx context.Context, id *port.Identity) context.Context {
 // Do not use StaticProvider in production. Use OIDCProvider instead.
 type StaticProvider struct {
 	apiKey    string
-	apiSecret string // optional; enables the sso-key format when set
-	// anonymousPaths are SUBTREE prefixes under which auth is skipped:
-	// a request whose path equals the prefix or extends it past a `/`
-	// boundary is anonymous. Used for `/docs` (which also serves
-	// `/docs/openapi.yaml`) and `/v2/admin/*`.
-	anonymousPaths []string
-	// anonymousExactPaths are EXACT paths under which auth is skipped —
-	// only an identical path matches, never a child or a same-prefix
-	// sibling. Required for leaf routes like `/v1/agents/events` that
-	// sit next to authenticated wildcard siblings
-	// (`/v1/agents/{agentId}/…`): a subtree exemption there would skip
-	// auth for `/v1/agents/events/revoke`, which chi backtracks onto
-	// the `{agentId}` route as `agentId="events"`.
+	apiSecret string   // optional; enables the sso-key format when set
+	// anonymousPaths are SUBTREE prefixes; anonymousExactPaths are byte-exact
+	// leaf exemptions; anonymousSuffixes match any path ending with the suffix.
+	anonymousPaths      []string
 	anonymousExactPaths []string
+	anonymousSuffixes   []string
 	subject             string // synthetic subject reported on success
 }
 
@@ -93,6 +85,16 @@ func WithAnonymousPath(prefix string) StaticOption {
 func WithAnonymousExactPath(path string) StaticOption {
 	return func(p *StaticProvider) {
 		p.anonymousExactPaths = append(p.anonymousExactPaths, path)
+	}
+}
+
+// WithAnonymousPathSuffix marks every URL-path ending with `suffix`
+// as unauthenticated. Use when the anonymous path is parameterized
+// (e.g. /v2/ans/agents/{agentId}/attestation) and a prefix match
+// would over-grant.
+func WithAnonymousPathSuffix(suffix string) StaticOption {
+	return func(p *StaticProvider) {
+		p.anonymousSuffixes = append(p.anonymousSuffixes, suffix)
 	}
 }
 
@@ -254,6 +256,11 @@ func (p *StaticProvider) isAnonymousPath(path string) bool {
 	}
 	for _, prefix := range p.anonymousPaths {
 		if isSubtreeMatch(path, prefix) {
+			return true
+		}
+	}
+	for _, suffix := range p.anonymousSuffixes {
+		if strings.HasSuffix(path, suffix) {
 			return true
 		}
 	}

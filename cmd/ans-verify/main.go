@@ -68,14 +68,19 @@ import (
 )
 
 func main() {
-	// Subcommand dispatch: `ans-verify list ...` enumerates agents
-	// under a provider via tile-walk. Any other first-arg form falls
-	// through to the original single-agent verify path so existing
-	// invocations (`ans-verify <uuid>` or `ans-verify -agent <uuid>`)
-	// keep working unchanged.
-	if len(os.Args) > 1 && os.Args[1] == "list" {
-		listMain(os.Args[2:])
-		return
+	// Subcommand dispatch:
+	//   ans-verify list ...   — enumerate agents under a provider via tile-walk
+	//   ans-verify attest ... — verify a bundled attestation from the RA
+	// Any other form falls through to the original single-agent verify path.
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "list":
+			listMain(os.Args[2:])
+			return
+		case "attest":
+			attestMain(os.Args[2:])
+			return
+		}
 	}
 
 	var (

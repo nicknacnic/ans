@@ -28,12 +28,11 @@ import (
 type OIDCProvider struct {
 	verifier    *oidc.IDTokenVerifier
 	expectedAud string
-	// anonymousPaths are SUBTREE prefixes (see the StaticProvider field
-	// of the same name); anonymousExactPaths are byte-exact leaf
-	// exemptions. Both providers share the same matching semantics so a
-	// route's anonymity does not depend on which auth adapter is wired.
+	// anonymousPaths are SUBTREE prefixes; anonymousExactPaths are byte-exact
+	// leaf exemptions; anonymousSuffixes match any path ending with the suffix.
 	anonymousPaths      []string
 	anonymousExactPaths []string
+	anonymousSuffixes   []string
 	adminGroups         []string // groups granting admin privileges (optional)
 }
 
@@ -52,6 +51,15 @@ func WithOIDCAnonymousPath(prefix string) OIDCOption {
 // never a child or a same-prefix sibling.
 func WithOIDCAnonymousExactPath(path string) OIDCOption {
 	return func(p *OIDCProvider) { p.anonymousExactPaths = append(p.anonymousExactPaths, path) }
+}
+
+// WithOIDCAnonymousPathSuffix makes every URL-path ending with
+// `suffix` unauthenticated. Needed for parameterized anonymous routes like
+// /v2/ans/agents/{agentId}/attestation.
+func WithOIDCAnonymousPathSuffix(suffix string) OIDCOption {
+	return func(p *OIDCProvider) {
+		p.anonymousSuffixes = append(p.anonymousSuffixes, suffix)
+	}
 }
 
 // WithAdminGroups lists group values that should be treated as admin.
@@ -150,6 +158,11 @@ func (p *OIDCProvider) isAnonymousPath(path string) bool {
 	}
 	for _, prefix := range p.anonymousPaths {
 		if isSubtreeMatch(path, prefix) {
+			return true
+		}
+	}
+	for _, suffix := range p.anonymousSuffixes {
+		if strings.HasSuffix(path, suffix) {
 			return true
 		}
 	}
