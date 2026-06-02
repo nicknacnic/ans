@@ -588,6 +588,8 @@ func buildAuth(ctx context.Context, cfg *config.RAConfig) (providerWithAnonymous
 			// /v1/agents/{agentId}/revoke route (agentId="events"),
 			// silently disabling auth for an existing write sibling.
 			auth.WithAnonymousExactPath("/v1/agents/events"),
+			// Per spec, the bundled attestation is anonymous-readable.
+			auth.WithAnonymousPathSuffix("/attestation"),
 		), nil
 	case "oidc":
 		return auth.NewOIDCProvider(
@@ -602,6 +604,7 @@ func buildAuth(ctx context.Context, cfg *config.RAConfig) (providerWithAnonymous
 			// provider's WithAnonymousExactPath above for the
 			// chi-backtracking rationale.
 			auth.WithOIDCAnonymousExactPath("/v1/agents/events"),
+			auth.WithOIDCAnonymousPathSuffix("/attestation"),
 			// Empty AdminGroups means no OIDC user is admin —
 			// preserves prior behaviour for operators who haven't
 			// opted in. Spreading nil/empty into a variadic is the
