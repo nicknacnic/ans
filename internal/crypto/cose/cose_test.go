@@ -14,7 +14,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/godaddy/ans/internal/crypto/cose"
+	"github.com/agentnameservice/ans/internal/crypto/cose"
 )
 
 // staticSigner is a deterministic Signer that returns a fixed

@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/godaddy/ans/internal/ra/service"
+	"github.com/agentnameservice/ans/internal/ra/service"
 )
 
 // AttestationGenerator is the seam the handler depends on — the
@@ -74,18 +74,18 @@ func (h *AttestationHandler) Get(w http.ResponseWriter, r *http.Request) {
 func (h *AttestationHandler) writeAttestationError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, service.ErrAttestationAgentNotFound):
-		writeProblem(w, http.StatusNotFound, "Agent Not Found", "AGENT_NOT_FOUND",
+		writeAttestationProblem(w, http.StatusNotFound, "Agent Not Found", "AGENT_NOT_FOUND",
 			"no registration exists for the given agentId", nil)
 	case errors.Is(err, service.ErrAttestationAgentRevoked):
-		writeProblem(w, http.StatusGone, "Agent Revoked", "AGENT_REVOKED",
+		writeAttestationProblem(w, http.StatusGone, "Agent Revoked", "AGENT_REVOKED",
 			"the agent's registration has been revoked", nil)
 	case errors.Is(err, service.ErrAttestationLeafUncommitted):
-		writeProblem(w, http.StatusServiceUnavailable,
+		writeAttestationProblem(w, http.StatusServiceUnavailable,
 			"Transparency Log Inclusion Pending", "TL_LEAF_UNCOMMITTED",
 			"the registration event has been appended but no signed checkpoint yet covers it; retry after Retry-After",
 			map[string]string{"Retry-After": "2"})
 	case errors.Is(err, service.ErrAttestationTLNotReachable):
-		writeProblem(w, http.StatusServiceUnavailable,
+		writeAttestationProblem(w, http.StatusServiceUnavailable,
 			"Transparency Log Unreachable", "TL_NOT_REACHABLE",
 			"the configured transparency log is not currently reachable",
 			map[string]string{"Retry-After": "10"})
@@ -99,7 +99,7 @@ func (h *AttestationHandler) writeAttestationError(w http.ResponseWriter, err er
 
 // writeProblem emits an RFC 7807 problem-details response with
 // optional response headers (used for Retry-After on 503s).
-func writeProblem(w http.ResponseWriter, status int, title, code, detail string, extraHeaders map[string]string) {
+func writeAttestationProblem(w http.ResponseWriter, status int, title, code, detail string, extraHeaders map[string]string) {
 	for k, v := range extraHeaders {
 		w.Header().Set(k, v)
 	}

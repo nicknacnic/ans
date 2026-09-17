@@ -15,10 +15,10 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/godaddy/ans/internal/adapter/tlclient"
-	"github.com/godaddy/ans/internal/domain"
-	"github.com/godaddy/ans/internal/port"
-	"github.com/godaddy/ans/internal/ra/service"
+	"github.com/agentnameservice/ans/internal/adapter/tlclient"
+	"github.com/agentnameservice/ans/internal/domain"
+	"github.com/agentnameservice/ans/internal/port"
+	"github.com/agentnameservice/ans/internal/ra/service"
 )
 
 // --- fakes ---

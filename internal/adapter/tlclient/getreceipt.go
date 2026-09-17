@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/godaddy/ans/internal/tl/receipt"
+	"github.com/agentnameservice/ans/internal/tl/receipt"
 )
 
 // MerkleProof is the inclusion-proof view returned by GetReceipt.

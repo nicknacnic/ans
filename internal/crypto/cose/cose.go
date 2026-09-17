@@ -28,8 +28,8 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	anscrypto "github.com/godaddy/ans/internal/crypto"
-	"github.com/godaddy/ans/internal/port"
+	anscrypto "github.com/agentnameservice/ans/internal/crypto"
+	"github.com/agentnameservice/ans/internal/port"
 )
 
 // Signer produces an ECDSA P-256 signature in IEEE P1363 form over
