@@ -12,8 +12,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/godaddy/ans/internal/ra/handler"
-	"github.com/godaddy/ans/internal/ra/service"
+	"github.com/agentnameservice/ans/internal/ra/handler"
+	"github.com/agentnameservice/ans/internal/ra/service"
 )
 
 type stubGen struct {

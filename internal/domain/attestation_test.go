@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/godaddy/ans/internal/domain"
+	"github.com/agentnameservice/ans/internal/domain"
 )
 
 // validPayload returns an AttestationPayload that passes

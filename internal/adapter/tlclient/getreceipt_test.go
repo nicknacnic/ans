@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/godaddy/ans/internal/adapter/tlclient"
-	"github.com/godaddy/ans/internal/tl/receipt"
+	"github.com/agentnameservice/ans/internal/adapter/tlclient"
+	"github.com/agentnameservice/ans/internal/tl/receipt"
 )
 
 func TestGetReceipt_HappyPath(t *testing.T) {
