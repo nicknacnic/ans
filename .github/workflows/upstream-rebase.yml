@@ -1,0 +1,135 @@
+name: upstream-rebase
+
+# Keeps feat/attestation-on-v0.2.0 rebased onto agentnameservice/ans main.
+# Lives on the fork's `automation` default branch (scheduled workflows only
+# run from the default branch); `main` stays a pure upstream mirror.
+# Reports to nicknacnic/darknetian-ans as one issue titled
+# "[ans-upstream] fork rebase" (label ans-upstream): opened on first
+# report, commented while open, closed on the next no-op run.
+
+on:
+  schedule:
+    - cron: "23 6 * * *"   # 06:23 UTC daily
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Rebase/build/test but do not push or touch issues"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-rebase
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/agentnameservice/ans.git
+  BRANCH: feat/attestation-on-v0.2.0
+  ISSUE_REPO: nicknacnic/darknetian-ans
+  ISSUE_TITLE: "[ans-upstream] fork rebase"
+  ISSUE_LABEL: ans-upstream
+
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout attestation branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+          token: ${{ secrets.ANS_WATCH_TOKEN }}
+
+      - name: Fetch upstream
+        id: up
+        run: |
+          git remote add upstream "$UPSTREAM"
+          git fetch --tags upstream main
+          sha=$(git rev-parse upstream/main)
+          tag=$(git describe --tags --abbrev=0 upstream/main 2>/dev/null || echo none)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "old=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "branch already contains upstream main ($sha)"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Rebase
+        id: rebase
+        if: steps.up.outputs.current == 'false'
+        run: |
+          git config user.name "ans-upstream-bot"
+          git config user.email "ans-upstream-bot@users.noreply.github.com"
+          set -o pipefail
+          if ! git rebase upstream/main 2>&1 | tee /tmp/step.log; then
+            git status --short >> /tmp/step.log || true
+            git rebase --abort || true
+            exit 1
+          fi
+
+      - uses: actions/setup-go@v6
+        if: steps.up.outputs.current == 'false'
+        with:
+          go-version-file: go.mod
+
+      - name: go build
+        id: build
+        if: steps.up.outputs.current == 'false'
+        run: set -o pipefail; go build ./... 2>&1 | tee /tmp/step.log
+
+      - name: go test
+        id: test
+        if: steps.up.outputs.current == 'false'
+        run: set -o pipefail; go test ./... 2>&1 | tee /tmp/step.log
+
+      - name: Push
+        id: push
+        if: steps.up.outputs.current == 'false' && inputs.dry_run != true
+        run: |
+          set -o pipefail
+          git push --force-with-lease="$BRANCH:${{ steps.up.outputs.old }}" origin "HEAD:$BRANCH" 2>&1 | tee /tmp/step.log
+
+      - name: Report
+        if: always() && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.ANS_WATCH_TOKEN }}
+          CURRENT: ${{ steps.up.outputs.current }}
+          SHA: ${{ steps.up.outputs.sha }}
+          TAG: ${{ steps.up.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          S_FETCH: ${{ steps.up.outcome }}
+          S_REBASE: ${{ steps.rebase.outcome }}
+          S_BUILD: ${{ steps.build.outcome }}
+          S_TEST: ${{ steps.test.outcome }}
+          S_PUSH: ${{ steps.push.outcome }}
+        run: |
+          gh label create "$ISSUE_LABEL" -R "$ISSUE_REPO" --color 0E8A16 \
+            --description "fork rebase onto upstream ANS" 2>/dev/null || true
+          num=$(gh issue list -R "$ISSUE_REPO" --label "$ISSUE_LABEL" --state open \
+                  --search "in:title \"$ISSUE_TITLE\"" --json number -q '.[0].number')
+          failed=""
+          for s in fetch:$S_FETCH rebase:$S_REBASE build:$S_BUILD test:$S_TEST push:$S_PUSH; do
+            [ "${s#*:}" = failure ] && { failed="${s%%:*}"; break; }
+          done
+          if [ -z "$failed" ] && [ "$CURRENT" = true ]; then
+            [ -n "$num" ] && gh issue close "$num" -R "$ISSUE_REPO" \
+              --comment "Branch is current with upstream \`$SHA\` ($TAG). Closing. $RUN_URL"
+            exit 0
+          fi
+          if [ -z "$failed" ]; then
+            body=$(printf '**Rebased** `%s` onto upstream main `%s` (nearest tag %s): build + test passed, force-pushed.\n\nNext: run `make upgrade` in darknetian-ans.\n\n%s\n' "$BRANCH" "$SHA" "$TAG" "$RUN_URL")
+          else
+            tail_log=$(tail -n 60 /tmp/step.log 2>/dev/null || echo "(no log)")
+            body=$(printf '**Failed at `%s`** rebasing `%s` onto upstream main `%s` (nearest tag %s). Branch not pushed.\n\n```\n%s\n```\n\n%s\n' "$failed" "$BRANCH" "$SHA" "$TAG" "$tail_log" "$RUN_URL")
+          fi
+          if [ -n "$num" ]; then
+            gh issue comment "$num" -R "$ISSUE_REPO" --body "$body"
+          else
+            gh issue create -R "$ISSUE_REPO" --title "$ISSUE_TITLE" --label "$ISSUE_LABEL" --body "$body"
+          fi
