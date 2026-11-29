@@ -5,7 +5,8 @@ name: upstream-rebase
 # run from the default branch); `main` stays a pure upstream mirror.
 # Reports to nicknacnic/darknetian-ans as one issue titled
 # "[ans-upstream] fork rebase" (label ans-upstream): opened on first
-# report, commented while open, closed on the next no-op run.
+# report, commented while open, closed only once darknetian-ans/ans-deployed.json
+# (written by `make upgrade`) matches the branch head.
 
 on:
   schedule:
@@ -117,9 +118,20 @@ jobs:
           for s in fetch:$S_FETCH rebase:$S_REBASE build:$S_BUILD test:$S_TEST push:$S_PUSH; do
             [ "${s#*:}" = failure ] && { failed="${s%%:*}"; break; }
           done
+          # What is actually running: make upgrade records the fork sha in
+          # darknetian-ans/ans-deployed.json. Close only when that matches.
+          head=$(git rev-parse HEAD)
+          deployed=$(gh api "repos/$ISSUE_REPO/contents/ans-deployed.json" -q .content 2>/dev/null \
+                       | base64 -d 2>/dev/null | jq -r '.ans_sha // empty' 2>/dev/null || true)
           if [ -z "$failed" ] && [ "$CURRENT" = true ]; then
-            [ -n "$num" ] && gh issue close "$num" -R "$ISSUE_REPO" \
-              --comment "Branch is current with upstream \`$SHA\` ($TAG). Closing. $RUN_URL"
+            if [ "$deployed" = "$head" ]; then
+              [ -n "$num" ] && gh issue close "$num" -R "$ISSUE_REPO" \
+                --comment "Deployed ANS (\`${deployed:0:12}\`) matches the rebased branch on upstream \`$SHA\` ($TAG). Closing. $RUN_URL"
+              exit 0
+            fi
+            [ -n "$num" ] && exit 0   # already open; don't spam
+            body=$(printf 'Branch `%s` is current with upstream main `%s` (%s), but darknetian-ans runs `%s`.\n\nNext: run `make upgrade` in darknetian-ans and commit `ans-deployed.json`.\n\n%s\n' "$BRANCH" "$SHA" "$TAG" "${deployed:-unknown}" "$RUN_URL")
+            gh issue create -R "$ISSUE_REPO" --title "$ISSUE_TITLE" --label "$ISSUE_LABEL" --body "$body"
             exit 0
           fi
           if [ -z "$failed" ]; then
