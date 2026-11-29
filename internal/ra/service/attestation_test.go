@@ -51,6 +51,9 @@ func (f *fakeAgentStore) ListByOwner(_ context.Context, _ string, _ port.ListFil
 	return nil, nil
 }
 func (f *fakeAgentStore) Delete(context.Context, int64) error { return nil }
+func (f *fakeAgentStore) ExpireLapsedPendingValidation(context.Context, time.Time) (int64, error) {
+	return 0, nil
+}
 
 type fakeCertStore struct {
 	identity []*domain.StoredCertificate
