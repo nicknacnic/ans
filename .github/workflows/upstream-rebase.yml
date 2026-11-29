@@ -41,7 +41,7 @@ jobs:
         with:
           ref: ${{ env.BRANCH }}
           fetch-depth: 0
-          token: ${{ secrets.ANS_WATCH_TOKEN }}
+          token: ${{ secrets.ANS_WATCH_TOKEN || github.token }}
 
       - name: Fetch upstream
         id: up
